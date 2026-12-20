@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         漫画标签中文输入助手
 // @namespace    https://github.com/xiaokuixing/manga-tag-ime
-// @version      0.1.0
+// @version      0.1.1
 // @description  在任意漫画站搜索框输入中文，自动提示并替换为 E-Hentai 标签（E站原生格式，其他站通用英文/中文规范名）。标签数据来自 EhTagTranslation/Database。
 // @author       xiaokuixing
 // @license      MIT (code) / CC BY-NC-SA 3.0 (tag database)
@@ -960,10 +960,21 @@
         zhLower: normalizeText(zh),
         zhPrimary: primary,
         aliases,
-        aliasLower: aliases.map(normalizeText)
+        aliasLower: aliases.map(normalizeText),
+        pairedGender: false
       });
     }
     if (!tags.length) throw new Error("Snapshot contains no usable tags");
+    const maleKeys = /* @__PURE__ */ new Set();
+    const femaleKeys = /* @__PURE__ */ new Set();
+    for (const tag of tags) {
+      if (tag.ns === "male") maleKeys.add(tag.enLower);
+      else if (tag.ns === "female") femaleKeys.add(tag.enLower);
+    }
+    for (const tag of tags) {
+      if (tag.ns === "male") tag.pairedGender = femaleKeys.has(tag.enLower);
+      else if (tag.ns === "female") tag.pairedGender = maleKeys.has(tag.enLower);
+    }
     return { namespaces, tags };
   }
   function decodeBase64(base64) {
@@ -1000,7 +1011,7 @@
   function formatTag(tag, mode, exclude = false) {
     if (mode === "eh") return formatEhentaiTag(tag, exclude);
     if (mode === "zh") return tag.zhPrimary;
-    return tag.en;
+    return tag.pairedGender ? `${tag.ns}:${tag.en}` : tag.en;
   }
   var TOKEN_BOUNDARY = /[\s,，;；]/;
   function getActiveToken(value, selectionStart, selectionEnd) {

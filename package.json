@@ -1,6 +1,6 @@
 {
   "name": "manga-tag-ime",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Tampermonkey userscript: type Chinese in any manga site's search box and convert it to an E-Hentai tag.",

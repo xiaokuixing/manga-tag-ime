@@ -26,6 +26,7 @@ function makeEmbedded(): SnapshotEnvelope {
     namespaces: NAMESPACES.map((ns) => ({ ...ns })),
     tags: [
       [1, 'big breasts', '巨乳'],
+      [2, 'big breasts', '巨乳'],
       [1, 'milf', '熟女'],
       [2, 'huge penis', '巨根'],
       [5, 'chinese', '中文'],
@@ -151,17 +152,25 @@ describe('universal tag input', () => {
     typeInto(input, '巨乳');
 
     expect(panel().hidden).toBe(false);
-    expect(rows()).toHaveLength(1);
+    expect(rows()).toHaveLength(2);
     expect(rows()[0].textContent).toContain('女性');
     expect(rows()[0].textContent).toContain('巨乳');
     expect(rows()[0].textContent).toContain('big breasts');
     expect(rows()[0].textContent).toContain('f:"big breasts$"');
+    expect(rows()[1].textContent).toContain('男性');
+    expect(rows()[1].textContent).toContain('m:"big breasts$"');
 
     const enter = press(input, 'Enter');
     expect(enter.defaultPrevented).toBe(true);
     expect(input.value).toBe('f:"big breasts$" ');
     expect(input.selectionStart).toBe(input.value.length);
     expect(panel().hidden).toBe(true);
+
+    // The male row keeps the E-Hentai shorthand as well.
+    typeInto(input, '巨乳');
+    press(input, 'ArrowDown');
+    press(input, 'Enter');
+    expect(input.value).toBe('m:"big breasts$" ');
 
     // With the panel closed, the script no longer intercepts Enter.
     const secondEnter = press(input, 'Enter');
@@ -175,12 +184,14 @@ describe('universal tag input', () => {
 
     const input = makeSearchInput();
     typeInto(input, '巨');
-    expect(rows().length).toBe(2);
+    expect(rows().length).toBe(3);
     expect(rows()[0].getAttribute('aria-selected')).toBe('true');
 
     const down = press(input, 'ArrowDown');
     expect(down.defaultPrevented).toBe(true);
     expect(rows()[1].getAttribute('aria-selected')).toBe('true');
+    press(input, 'ArrowDown');
+    expect(rows()[2].getAttribute('aria-selected')).toBe('true');
 
     press(input, 'Enter', { shiftKey: true });
     expect(input.value).toBe('-m:"huge penis$" ');
@@ -207,7 +218,7 @@ describe('universal tag input', () => {
     input.dispatchEvent(new window.CompositionEvent('compositionend', { bubbles: true, data: '巨乳' }));
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(panel().hidden).toBe(false);
-    expect(rows()).toHaveLength(1);
+    expect(rows()).toHaveLength(2);
 
     press(input, 'Enter');
     expect(input.value).toBe('f:"big breasts$" ');
@@ -262,13 +273,36 @@ describe('universal tag input', () => {
     expect(controller.getFormatMode()).toBe('en');
 
     const input = makeSearchInput('q', '搜索漫画');
+
+    // Selection panel stays unchanged: two plain rows, no extra prefix preview.
     typeInto(input, '巨乳');
     expect(panel().hidden).toBe(false);
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0].querySelector('.mti-key')).toBeNull();
+    expect(rows()[1].querySelector('.mti-key')).toBeNull();
+    expect(rows()[0].querySelector('.mti-en')?.textContent).toBe('big breasts');
+    expect(rows()[1].querySelector('.mti-en')?.textContent).toBe('big breasts');
     press(input, 'Enter');
-    expect(input.value).toBe('big breasts ');
+    expect(input.value).toBe('female:big breasts ');
+
+    typeInto(input, '巨乳');
+    press(input, 'ArrowDown');
+    expect(rows()[1].getAttribute('aria-selected')).toBe('true');
+    press(input, 'Enter');
+    expect(input.value).toBe('male:big breasts ');
+
+    // A tag with no male twin stays a bare English word.
+    typeInto(input, '熟女');
+    expect(rows()).toHaveLength(1);
+    press(input, 'Enter');
+    expect(input.value).toBe('milf ');
 
     controller.setHostMode('zh');
     expect(controller.getFormatMode()).toBe('zh');
+    typeInto(input, '巨乳');
+    press(input, 'Enter');
+    expect(input.value).toBe('巨乳 ');
+
     typeInto(input, '熟女');
     press(input, 'Enter');
     expect(input.value).toBe('熟女 ');
@@ -313,7 +347,7 @@ describe('universal tag input', () => {
     expect(input.value).toBe('f:"big breasts$" ');
 
     typeInto(input, `${input.value}巨乳`);
-    expect(rows()).toHaveLength(1);
+    expect(rows()).toHaveLength(2);
     press(input, 'Enter');
     expect(input.value).toBe('f:"big breasts$" 巨乳');
     const root = document.getElementById('mti-tag-ime-root') as HTMLElement;
@@ -363,6 +397,6 @@ describe('universal tag input', () => {
     const failed = await controller.updateTags();
     expect(failed.ok).toBe(false);
     expect(failed.message).toContain('更新失败');
-    expect(controller.getTagCount()).toBe(7);
+    expect(controller.getTagCount()).toBe(8);
   });
 });

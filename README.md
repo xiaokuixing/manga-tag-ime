@@ -43,7 +43,11 @@
 | --- | --- | --- |
 | E-Hentai / ExHentai | 原生精确标签 | `f:"big breasts$"` |
 | 常见中文关键词站（禁漫 / 18comic 类） | 中文规范名 | `巨乳` |
-| 其他站点 | 通用英文标签 | `big breasts` |
+| 其他站点 | 通用英文标签 | 普通标签 `big breasts`；同名男女版 `female:big breasts` / `male:big breasts` |
+
+“同名男女版”指同一个英文标签同时存在 `male:` 和 `female:` 两条（例如 `male:big breasts` 与 `female:big breasts`）。通用英文模式下只有这类标签会自动带上 `male:` / `female:`；只有单版本的标签（如仅女性版的 `milf`）仍然只插入裸英文。选择栏的内容和外观不变，改动只发生在点选后写入搜索框的文本。
+
+> `male:` / `female:` 是 E-Hentai 的命名空间写法，nhentai、hentaifox 等站未必解析这种前缀。若某站加上前缀后搜不到结果，可在 Tampermonkey 菜单里把该站切到“停用”或“中文规范名”。
 
 ### 站点模式
 

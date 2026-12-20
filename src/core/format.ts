@@ -16,7 +16,8 @@ export function formatEhentaiTag(tag: Pick<Tag, 'nsAbbr' | 'en'>, exclude = fals
 export function formatTag(tag: Tag, mode: FormatMode, exclude = false): string {
   if (mode === 'eh') return formatEhentaiTag(tag, exclude);
   if (mode === 'zh') return tag.zhPrimary;
-  return tag.en;
+  // Generic sites get a full gender prefix only when a male/female twin exists.
+  return tag.pairedGender ? `${tag.ns}:${tag.en}` : tag.en;
 }
 
 export interface TokenRange {

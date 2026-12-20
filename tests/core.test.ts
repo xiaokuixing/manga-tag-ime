@@ -27,6 +27,7 @@ function tag(partial: Partial<Tag> & Pick<Tag, 'nsAbbr' | 'en' | 'zhPrimary'>): 
     zhPrimary: partial.zhPrimary,
     aliases: partial.aliases ?? [partial.zhPrimary],
     aliasLower: (partial.aliases ?? [partial.zhPrimary]).map(normalizeText),
+    pairedGender: partial.pairedGender ?? false,
   };
 }
 
@@ -39,6 +40,9 @@ describe('embedded snapshot', () => {
     const ids = new Set(loaded.db.namespaces.map((ns) => ns.id));
     for (const skipped of ['rows', 'reclass', 'temp']) expect(ids.has(skipped)).toBe(false);
     expect(loaded.db.tags.every((t) => t.en && t.zh && t.nsAbbr)).toBe(true);
+    expect(loaded.db.tags.filter((t) => t.pairedGender)).toHaveLength(978);
+    expect(loaded.db.tags.find((t) => t.ns === 'male' && t.en === 'big breasts')?.pairedGender).toBe(true);
+    expect(loaded.db.tags.find((t) => t.ns === 'female' && t.en === 'milf')?.pairedGender).toBe(false);
     expect(loaded.source.sha).toMatch(/^[0-9a-f]{40}$/);
     expect(loaded.source.license).toBe('CC BY-NC-SA 3.0');
   });
@@ -78,6 +82,27 @@ describe('tag search', () => {
     });
     expect(searchTags(db, '爆乳')[0]?.tag.en).toBe('big breasts');
   });
+
+  it('marks only same-English male/female twins as pairedGender', () => {
+    const db = buildDatabase({
+      namespaces: [
+        { id: 'female', abbr: 'f', zh: '女性', weight: 9 },
+        { id: 'male', abbr: 'm', zh: '男性', weight: 8.5 },
+        { id: 'other', abbr: 'o', zh: '其他', weight: 10 },
+      ],
+      tags: [
+        [0, 'glasses', '眼镜'],
+        [1, 'glasses', '眼镜'],
+        [0, 'milf', '熟女'],
+        [2, 'glasses', '眼镜'],
+      ],
+    });
+    const find = (ns: string, en: string) => db.tags.find((t) => t.ns === ns && t.en === en);
+    expect(find('female', 'glasses')?.pairedGender).toBe(true);
+    expect(find('male', 'glasses')?.pairedGender).toBe(true);
+    expect(find('female', 'milf')?.pairedGender).toBe(false);
+    expect(find('other', 'glasses')?.pairedGender).toBe(false);
+  });
 });
 
 describe('query formatting', () => {
@@ -85,6 +110,23 @@ describe('query formatting', () => {
   const multi = tag({ nsAbbr: 'f', en: 'big breasts', zhPrimary: '巨乳' });
   const character = tag({ nsAbbr: 'c', en: 'sakura', zhPrimary: '樱', ns: 'character', nsZh: '角色', weight: 4 });
   const aliased = tag({ nsAbbr: 'f', en: 'example', zhPrimary: '主名', zh: '主名;别名', aliases: ['主名', '别名'] });
+  const pairedFemale = tag({
+    ns: 'female',
+    nsAbbr: 'f',
+    nsZh: '女性',
+    en: 'big breasts',
+    zhPrimary: '巨乳',
+    pairedGender: true,
+  });
+  const pairedMale = tag({
+    ns: 'male',
+    nsAbbr: 'm',
+    nsZh: '男性',
+    en: 'big breasts',
+    zhPrimary: '巨乳',
+    weight: 8.5,
+    pairedGender: true,
+  });
 
   it('builds E-Hentai exact terms', () => {
     expect(formatEhentaiTag(single)).toBe('f:milf$');
@@ -97,6 +139,20 @@ describe('query formatting', () => {
     expect(formatTag(multi, 'en')).toBe('big breasts');
     expect(formatTag(multi, 'zh')).toBe('巨乳');
     expect(formatTag(aliased, 'zh')).toBe('主名');
+  });
+
+  it('prefixes only male/female twins in generic English mode', () => {
+    expect(formatTag(pairedFemale, 'en')).toBe('female:big breasts');
+    expect(formatTag(pairedMale, 'en')).toBe('male:big breasts');
+    expect(formatTag(single, 'en')).toBe('milf');
+    expect(formatTag(pairedFemale, 'zh')).toBe('巨乳');
+    expect(formatTag(pairedMale, 'zh')).toBe('巨乳');
+  });
+
+  it('keeps E-Hentai shorthand for paired tags', () => {
+    expect(formatTag(pairedFemale, 'eh')).toBe('f:"big breasts$"');
+    expect(formatTag(pairedMale, 'eh')).toBe('m:"big breasts$"');
+    expect(formatTag(pairedFemale, 'eh', true)).toBe('-f:"big breasts$"');
   });
 
   it('finds the token at the caret and replaces only that token', () => {

@@ -41,6 +41,8 @@ export interface Tag {
   zhPrimary: string;
   aliases: string[];
   aliasLower: string[];
+  /** True when the same English tag exists in both the male and female namespaces. */
+  pairedGender: boolean;
 }
 
 export interface TagDatabase {

@@ -53,9 +53,24 @@ export function buildDatabase(payload: SnapshotPayload): TagDatabase {
       zhPrimary: primary,
       aliases,
       aliasLower: aliases.map(normalizeText),
+      pairedGender: false,
     });
   }
   if (!tags.length) throw new Error('Snapshot contains no usable tags');
+
+  // A "paired" tag is one whose English key exists in both male: and female:.
+  // Only these need a gender prefix in the generic English insertion mode.
+  const maleKeys = new Set<string>();
+  const femaleKeys = new Set<string>();
+  for (const tag of tags) {
+    if (tag.ns === 'male') maleKeys.add(tag.enLower);
+    else if (tag.ns === 'female') femaleKeys.add(tag.enLower);
+  }
+  for (const tag of tags) {
+    if (tag.ns === 'male') tag.pairedGender = femaleKeys.has(tag.enLower);
+    else if (tag.ns === 'female') tag.pairedGender = maleKeys.has(tag.enLower);
+  }
+
   return { namespaces, tags };
 }
 
