@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { EMBEDDED_SNAPSHOT } from '../src/generated/snapshot';
+import { buildDatabase, loadSnapshot, normalizeText, splitZhAliases } from '../src/core/db';
+import { NAMESPACES } from '../src/core/upstream';
+import { searchTags } from '../src/core/search';
+import {
+  buildReplacement,
+  formatEhentaiTag,
+  formatTag,
+  getActiveToken,
+  isDuplicateTag,
+} from '../src/core/format';
+import type { SnapshotEnvelope, Tag } from '../src/core/types';
+
+function tag(partial: Partial<Tag> & Pick<Tag, 'nsAbbr' | 'en' | 'zhPrimary'>): Tag {
+  const zh = partial.zh ?? partial.zhPrimary;
+  return {
+    ns: partial.ns ?? 'female',
+    nsAbbr: partial.nsAbbr,
+    nsZh: partial.nsZh ?? '女性',
+    nsIndex: partial.nsIndex ?? 0,
+    weight: partial.weight ?? 9,
+    en: partial.en,
+    enLower: normalizeText(partial.en),
+    zh,
+    zhLower: normalizeText(zh),
+    zhPrimary: partial.zhPrimary,
+    aliases: partial.aliases ?? [partial.zhPrimary],
+    aliasLower: (partial.aliases ?? [partial.zhPrimary]).map(normalizeText),
+  };
+}
+
+describe('embedded snapshot', () => {
+  it('matches upstream counts and only contains searchable namespaces', async () => {
+    const loaded = await loadSnapshot(EMBEDDED_SNAPSHOT as unknown as SnapshotEnvelope);
+    expect(loaded.tagCount).toBe(45253);
+    expect(loaded.db.namespaces).toHaveLength(11);
+    expect(loaded.db.namespaces).toEqual(NAMESPACES);
+    const ids = new Set(loaded.db.namespaces.map((ns) => ns.id));
+    for (const skipped of ['rows', 'reclass', 'temp']) expect(ids.has(skipped)).toBe(false);
+    expect(loaded.db.tags.every((t) => t.en && t.zh && t.nsAbbr)).toBe(true);
+    expect(loaded.source.sha).toMatch(/^[0-9a-f]{40}$/);
+    expect(loaded.source.license).toBe('CC BY-NC-SA 3.0');
+  });
+});
+
+describe('tag search', () => {
+  it('prefers the exact Chinese name for 巨乳', async () => {
+    const { db } = await loadSnapshot(EMBEDDED_SNAPSHOT as unknown as SnapshotEnvelope);
+    const results = searchTags(db, '巨乳');
+    expect(results[0]?.tag.en).toBe('big breasts');
+    expect(results[0]?.tag.ns).toBe('female');
+    expect(results[0]?.tag.zh).toContain('巨乳');
+    expect(results[0]?.matchedIn).toBe('zh');
+  });
+
+  it('supports English queries and keeps results bounded', async () => {
+    const { db } = await loadSnapshot(EMBEDDED_SNAPSHOT as unknown as SnapshotEnvelope);
+    const results = searchTags(db, 'big bre', { limit: 10 });
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.length).toBeLessThanOrEqual(10);
+    expect(results.some((r) => r.tag.en === 'big breasts')).toBe(true);
+  });
+
+  it('rejects too-short ASCII but accepts one Chinese character', async () => {
+    const { db } = await loadSnapshot(EMBEDDED_SNAPSHOT as unknown as SnapshotEnvelope);
+    expect(searchTags(db, 'a')).toEqual([]);
+    expect(searchTags(db, '巨').length).toBeGreaterThan(0);
+  });
+
+  it('splits aliases and still matches a non-primary alias', () => {
+    const { primary, aliases } = splitZhAliases('巨乳；爆乳;大胸');
+    expect(primary).toBe('巨乳');
+    expect(aliases).toEqual(['巨乳', '爆乳', '大胸']);
+    const db = buildDatabase({
+      namespaces: [{ id: 'female', abbr: 'f', zh: '女性', weight: 9 }],
+      tags: [[0, 'big breasts', '巨乳；爆乳']],
+    });
+    expect(searchTags(db, '爆乳')[0]?.tag.en).toBe('big breasts');
+  });
+});
+
+describe('query formatting', () => {
+  const single = tag({ nsAbbr: 'f', en: 'milf', zhPrimary: '熟女' });
+  const multi = tag({ nsAbbr: 'f', en: 'big breasts', zhPrimary: '巨乳' });
+  const character = tag({ nsAbbr: 'c', en: 'sakura', zhPrimary: '樱', ns: 'character', nsZh: '角色', weight: 4 });
+  const aliased = tag({ nsAbbr: 'f', en: 'example', zhPrimary: '主名', zh: '主名;别名', aliases: ['主名', '别名'] });
+
+  it('builds E-Hentai exact terms', () => {
+    expect(formatEhentaiTag(single)).toBe('f:milf$');
+    expect(formatEhentaiTag(multi)).toBe('f:"big breasts$"');
+    expect(formatEhentaiTag(multi, true)).toBe('-f:"big breasts$"');
+    expect(formatEhentaiTag(character)).toBe('c:sakura$');
+  });
+
+  it('builds generic English and canonical Chinese forms', () => {
+    expect(formatTag(multi, 'en')).toBe('big breasts');
+    expect(formatTag(multi, 'zh')).toBe('巨乳');
+    expect(formatTag(aliased, 'zh')).toBe('主名');
+  });
+
+  it('finds the token at the caret and replaces only that token', () => {
+    const token = getActiveToken('abc 巨乳', 6, 6);
+    expect(token).toEqual({ start: 4, end: 6, text: '巨乳' });
+    const result = buildReplacement('abc 巨乳', token, 'f:"big breasts$"');
+    expect(result.value).toBe('abc f:"big breasts$" ');
+    expect(result.caret).toBe(result.value.length);
+  });
+
+  it('replaces a selected range and normalizes surrounding spaces', () => {
+    const token = getActiveToken('巨乳  女仆', 0, 2);
+    const result = buildReplacement('巨乳  女仆', token, 'f:"big breasts$"');
+    expect(result.value).toBe('f:"big breasts$" 女仆');
+  });
+
+  it('does not add a trailing space before punctuation', () => {
+    const token = getActiveToken('巨乳，女仆', 0, 2);
+    expect(token.text).toBe('巨乳');
+    expect(buildReplacement('巨乳，女仆', token, 'big breasts').value).toBe('big breasts，女仆');
+  });
+
+  it('detects duplicates in a query', () => {
+    expect(isDuplicateTag('f:milf$ f:"big breasts$" ', 'f:"big breasts$"')).toBe(true);
+    expect(isDuplicateTag('f:milf$ ', 'f:"big breasts$"')).toBe(false);
+  });
+});

@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "source": {
+    "repo": "https://github.com/EhTagTranslation/Database",
+    "branch": "release",
+    "sha": "cc2b6da1376dfae33c0e1fe621084caff2825c01",
+    "license": "CC BY-NC-SA 3.0",
+    "upstreamVersion": 7,
+    "fetchedAt": "2026-12-20T12:04:01.766Z",
+    "fetchedFrom": "cache"
+  },
+  "tagCount": 45253,
+  "namespaceCounts": {
+    "language": 87,
+    "parody": 3030,
+    "character": 10349,
+    "group": 14407,
+    "artist": 15919,
+    "cosplayer": 180,
+    "male": 575,
+    "female": 613,
+    "mixed": 23,
+    "other": 62,
+    "location": 8
+  },
+  "compressedBytes": 669055
+}

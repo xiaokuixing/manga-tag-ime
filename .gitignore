@@ -1,0 +1,10 @@
+node_modules/
+
+# Local cache of the upstream tag database (the built snapshot is committed)
+data/db.text.json
+
+# Local assistant/project state
+.workbuddy/
+.tmp-*/
+*.log
+tests/fixtures/demo.png

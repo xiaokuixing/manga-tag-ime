@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>标签输入助手 - 本地演示</title>
+  <style>
+    body { margin: 0; font-family: "Microsoft YaHei", system-ui, sans-serif; background: #f3f4f6; color: #111827; }
+    header { background: #111827; color: #fff; padding: 18px 32px; display: flex; align-items: center; gap: 24px; }
+    header strong { font-size: 18px; letter-spacing: .5px; }
+    header span { color: #9ca3af; font-size: 13px; }
+    main { max-width: 880px; margin: 48px auto; padding: 0 24px; }
+    h1 { font-size: 24px; margin: 0 0 8px; }
+    p { color: #4b5563; font-size: 14px; }
+    .searchbar { display: flex; gap: 10px; margin-top: 24px; }
+    .searchbar input { flex: 1; height: 44px; padding: 0 14px; font-size: 15px; border: 1px solid #d1d5db; border-radius: 10px; outline: none; }
+    .searchbar input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .15); }
+    .searchbar button { height: 44px; padding: 0 22px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font-size: 14px; }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 36px; }
+    .card { height: 150px; border-radius: 12px; background: linear-gradient(135deg, #e5e7eb, #f9fafb); border: 1px solid #e5e7eb; }
+  </style>
+</head>
+<body>
+  <header><strong>漫画站演示</strong><span>本地静态页，仅用于检查浮层外观</span></header>
+  <main>
+    <h1>找漫画</h1>
+    <p>在搜索框里输入中文标签，例如“巨乳”，然后按 Enter 或点击候选。</p>
+    <form class="searchbar" id="demo-form">
+      <input id="site-search" name="q" type="search" placeholder="搜索漫画 / 输入中文标签" autocomplete="off">
+      <button type="button">搜索</button>
+    </form>
+    <div class="cards"><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div></div>
+  </main>
+  <script>
+    window.GM_getValue = function (_key, fallback) { return fallback; };
+    window.GM_setValue = function () {};
+    window.GM_registerMenuCommand = function () {};
+    window.GM_xmlhttpRequest = function () {};
+  </script>
+  <script src="../../dist/manga-tag-ime.user.js"></script>
+  <script>
+    setTimeout(function () {
+      var input = document.getElementById('site-search');
+      input.focus();
+      input.value = '巨乳';
+      input.setSelectionRange(2, 2);
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: '巨乳' }));
+    }, 300);
+  </script>
+</body>
+</html>
