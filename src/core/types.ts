@@ -59,3 +59,4 @@ export interface LoadedSnapshot {
 
 export type FormatMode = 'eh' | 'en' | 'zh';
 export type SiteMode = 'auto' | 'eh' | 'en' | 'zh' | 'off';
+export type CandidateVariant = 'neutral' | 'female' | 'male';

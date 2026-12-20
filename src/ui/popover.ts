@@ -1,5 +1,5 @@
+import type { Candidate } from '../core/candidates';
 import { formatTag, modeDescription } from '../core/format';
-import type { SearchResult } from '../core/search';
 import type { FormatMode } from '../core/types';
 
 export interface PickModifiers {
@@ -13,7 +13,7 @@ export interface PopoverCallbacks {
 
 export interface ShowOptions {
   anchor: HTMLInputElement | HTMLTextAreaElement;
-  results: SearchResult[];
+  results: Candidate[];
   activeIndex: number;
   mode: FormatMode;
 }
@@ -45,6 +45,7 @@ const CSS = `
   --ns-g-bg: #f3e8ff; --ns-g-fg: #6b21a8;
   --ns-cos-bg: #fae8ff; --ns-cos-fg: #86198f;
   --ns-loc-bg: #e5e7eb; --ns-loc-fg: #374151;
+  --ns-any-bg: #e5e7eb; --ns-any-fg: #374151;
   all: initial;
   display: block;
   direction: ltr;
@@ -79,6 +80,7 @@ const CSS = `
     --ns-g-bg: #3b1f52; --ns-g-fg: #e9d5ff;
     --ns-cos-bg: #4a1d49; --ns-cos-fg: #f5d0fe;
     --ns-loc-bg: #2d333b; --ns-loc-fg: #d1d5db;
+    --ns-any-bg: #2d333b; --ns-any-fg: #d1d5db;
   }
 }
 .mti-root *, .mti-root *::before, .mti-root *::after { box-sizing: border-box; }
@@ -150,6 +152,7 @@ const CSS = `
 .mti-badge.mti-ns-group { background: var(--ns-g-bg); color: var(--ns-g-fg); }
 .mti-badge.mti-ns-cosplayer { background: var(--ns-cos-bg); color: var(--ns-cos-fg); }
 .mti-badge.mti-ns-location { background: var(--ns-loc-bg); color: var(--ns-loc-fg); }
+.mti-badge.mti-ns-any { background: var(--ns-any-bg); color: var(--ns-any-fg); }
 .mti-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .mti-zh, .mti-en { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mti-zh { font-size: 13.5px; font-weight: 600; color: var(--mti-text); }
@@ -249,7 +252,7 @@ export class TagPopover {
 
   private open = false;
   private anchor: HTMLInputElement | HTMLTextAreaElement | null = null;
-  private results: SearchResult[] = [];
+  private results: Candidate[] = [];
   private activeIndex = 0;
   private mode: FormatMode = 'en';
   private toastTimer: number | null = null;
@@ -407,21 +410,21 @@ export class TagPopover {
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', index === this.activeIndex ? 'true' : 'false');
 
-      const badge = el(this.doc, 'span', `mti-badge mti-ns-${result.tag.ns}`, result.tag.nsZh);
-      badge.title = `${result.tag.ns} / ${result.tag.nsZh}`;
+      const badge = el(this.doc, 'span', `mti-badge mti-ns-${result.badgeClass}`, result.badgeLabel);
+      badge.title = result.variant ? result.badgeLabel : `${result.tag.ns} / ${result.badgeLabel}`;
 
       const main = el(this.doc, 'span', 'mti-main');
       const zh = el(this.doc, 'span', 'mti-zh');
       if (result.matchedIn === 'zh') {
-        appendHighlighted(this.doc, zh, result.tag.zh, result.matchStart, result.matchEnd);
+        appendHighlighted(this.doc, zh, result.displayZh, result.matchStart, result.matchEnd);
       } else {
-        zh.textContent = result.tag.zh;
+        zh.textContent = result.displayZh;
       }
       const en = el(this.doc, 'span', 'mti-en');
       if (result.matchedIn === 'en') {
-        appendHighlighted(this.doc, en, result.tag.en, result.matchStart, result.matchEnd);
+        appendHighlighted(this.doc, en, result.displayEn, result.matchStart, result.matchEnd);
       } else {
-        en.textContent = result.tag.en;
+        en.textContent = result.displayEn;
       }
       main.append(zh, en);
       row.append(badge, main);

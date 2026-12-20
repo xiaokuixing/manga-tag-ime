@@ -7,7 +7,7 @@ export function isEhentaiHost(hostname: string): boolean {
 }
 
 export function isChineseKeywordSite(hostname: string): boolean {
-  return /(^|\.)(jmcomic\d*|18comic\d*)\./i.test(hostname);
+  return /(^|\.)(jmcomic\d*|18comic\d*)\./i.test(hostname) || /(^|\.)qy0\.ru$/i.test(hostname);
 }
 
 export function defaultFormatForHost(hostname: string): FormatMode {

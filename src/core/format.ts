@@ -1,4 +1,4 @@
-import type { FormatMode, Tag } from './types';
+import type { CandidateVariant, FormatMode, Tag } from './types';
 
 /**
  * E-Hentai / ExHentai search syntax:
@@ -13,10 +13,12 @@ export function formatEhentaiTag(tag: Pick<Tag, 'nsAbbr' | 'en'>, exclude = fals
   return `${exclude ? '-' : ''}${tag.nsAbbr}:${body}`;
 }
 
-export function formatTag(tag: Tag, mode: FormatMode, exclude = false): string {
+export function formatTag(tag: Tag, mode: FormatMode, exclude = false, variant?: CandidateVariant): string {
   if (mode === 'eh') return formatEhentaiTag(tag, exclude);
   if (mode === 'zh') return tag.zhPrimary;
-  // Generic sites get a full gender prefix only when a male/female twin exists.
+  // Generic sites get a full gender prefix only on the gender rows of a male/female twin.
+  if (variant === 'neutral') return tag.en;
+  if (variant === 'female' || variant === 'male') return `${variant}:${tag.en}`;
   return tag.pairedGender ? `${tag.ns}:${tag.en}` : tag.en;
 }
 

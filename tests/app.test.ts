@@ -274,24 +274,35 @@ describe('universal tag input', () => {
 
     const input = makeSearchInput('q', '搜索漫画');
 
-    // Selection panel stays unchanged: two plain rows, no extra prefix preview.
+    // A same-name male/female twin becomes three rows: neutral, female, male.
     typeInto(input, '巨乳');
     expect(panel().hidden).toBe(false);
-    expect(rows()).toHaveLength(2);
+    expect(rows()).toHaveLength(3);
     expect(rows()[0].querySelector('.mti-key')).toBeNull();
-    expect(rows()[1].querySelector('.mti-key')).toBeNull();
+    expect(rows()[0].querySelector('.mti-zh')?.textContent).toBe('巨乳');
     expect(rows()[0].querySelector('.mti-en')?.textContent).toBe('big breasts');
-    expect(rows()[1].querySelector('.mti-en')?.textContent).toBe('big breasts');
+    expect(rows()[0].textContent).toContain('通用');
+    expect(rows()[1].querySelector('.mti-zh')?.textContent).toBe('女性巨乳');
+    expect(rows()[1].querySelector('.mti-en')?.textContent).toBe('female:big breasts');
+    expect(rows()[2].querySelector('.mti-zh')?.textContent).toBe('男性巨乳');
+    expect(rows()[2].querySelector('.mti-en')?.textContent).toBe('male:big breasts');
     press(input, 'Enter');
-    expect(input.value).toBe('female:big breasts ');
+    expect(input.value).toBe('big breasts ');
 
     typeInto(input, '巨乳');
     press(input, 'ArrowDown');
     expect(rows()[1].getAttribute('aria-selected')).toBe('true');
     press(input, 'Enter');
+    expect(input.value).toBe('female:big breasts ');
+
+    typeInto(input, '巨乳');
+    press(input, 'ArrowDown');
+    press(input, 'ArrowDown');
+    expect(rows()[2].getAttribute('aria-selected')).toBe('true');
+    press(input, 'Enter');
     expect(input.value).toBe('male:big breasts ');
 
-    // A tag with no male twin stays a bare English word.
+    // A tag with no male twin stays a single bare English word.
     typeInto(input, '熟女');
     expect(rows()).toHaveLength(1);
     press(input, 'Enter');
@@ -300,6 +311,8 @@ describe('universal tag input', () => {
     controller.setHostMode('zh');
     expect(controller.getFormatMode()).toBe('zh');
     typeInto(input, '巨乳');
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0].querySelector('.mti-zh')?.textContent).toBe('巨乳');
     press(input, 'Enter');
     expect(input.value).toBe('巨乳 ');
 
@@ -334,6 +347,25 @@ describe('universal tag input', () => {
     controller = made.controller;
     await controller.ready;
     expect(controller.getFormatMode()).toBe('zh');
+  });
+
+  it('treats qy0.ru as a Chinese tag site and inserts Chinese names', async () => {
+    for (const host of ['qy0.ru', 'www.qy0.ru']) {
+      controller?.destroy();
+      controller = null;
+      const made = makeController(host);
+      controller = made.controller;
+      await controller.ready;
+      expect(controller.getFormatMode()).toBe('zh');
+
+      const input = makeSearchInput('q', '搜索漫画');
+      typeInto(input, '巨乳');
+      expect(rows()).toHaveLength(2);
+      expect(rows()[0].querySelector('.mti-en')?.textContent).toBe('big breasts');
+      press(input, 'Enter');
+      expect(input.value).toBe('巨乳 ');
+      input.remove();
+    }
   });
 
   it('avoids inserting the same E-Hentai tag twice', async () => {

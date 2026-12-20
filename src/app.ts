@@ -1,4 +1,5 @@
 import { eventInputFrom, isSearchInput, isSiteMode, resolveSiteMode, type TextInput } from './adapters/sites';
+import { buildCandidates, type Candidate } from './core/candidates';
 import { buildDatabase, gunzipBase64, loadSnapshot, type GzipDecoder } from './core/db';
 import {
   buildReplacement,
@@ -7,7 +8,7 @@ import {
   isDuplicateTag,
   modeDescription,
 } from './core/format';
-import { hasChinese, searchTags, type SearchResult } from './core/search';
+import { hasChinese } from './core/search';
 import type { FormatMode, LoadedSnapshot, SiteMode, SnapshotEnvelope, SourceMeta, TagDatabase } from './core/types';
 import {
   buildUpdatedEnvelope,
@@ -120,7 +121,7 @@ export function createApp(options: AppOptions): AppController {
   let tagCount = options.embedded.tagCount;
   let activeEl: TextInput | null = null;
   let composingEl: TextInput | null = null;
-  let results: SearchResult[] = [];
+  let results: Candidate[] = [];
   let activeIndex = 0;
   let updating = false;
   let destroyed = false;
@@ -165,7 +166,7 @@ export function createApp(options: AppOptions): AppController {
       hidePanel();
       return;
     }
-    const found = searchTags(db, query, { limit: 30 });
+    const found = buildCandidates(db, query, formatMode, 30);
     if (!found.length) {
       hidePanel();
       return;
@@ -188,7 +189,7 @@ export function createApp(options: AppOptions): AppController {
       hidePanel();
       return;
     }
-    const formatted = formatTag(chosen.tag, currentMode, currentMode === 'eh' && exclude);
+    const formatted = formatTag(chosen.tag, currentMode, currentMode === 'eh' && exclude, chosen.variant);
     if (currentMode === 'eh' && isDuplicateTag(value, formatted)) {
       hidePanel();
       popover.showToast('这个标签已经在搜索框里了');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         漫画标签中文输入助手
 // @namespace    https://github.com/xiaokuixing/manga-tag-ime
-// @version      0.1.1
+// @version      0.1.2
 // @description  在任意漫画站搜索框输入中文，自动提示并替换为 E-Hentai 标签（E站原生格式，其他站通用英文/中文规范名）。标签数据来自 EhTagTranslation/Database。
 // @author       xiaokuixing
 // @license      MIT (code) / CC BY-NC-SA 3.0 (tag database)
@@ -30,7 +30,7 @@
     return /(^|\.)(e-hentai|exhentai)\.org$/i.test(hostname);
   }
   function isChineseKeywordSite(hostname) {
-    return /(^|\.)(jmcomic\d*|18comic\d*)\./i.test(hostname);
+    return /(^|\.)(jmcomic\d*|18comic\d*)\./i.test(hostname) || /(^|\.)qy0\.ru$/i.test(hostname);
   }
   function defaultFormatForHost(hostname) {
     if (isEhentaiHost(hostname)) return "eh";
@@ -1002,55 +1002,6 @@
     };
   }
 
-  // src/core/format.ts
-  function formatEhentaiTag(tag, exclude = false) {
-    const key = tag.en.toLowerCase();
-    const body = /\s/.test(key) ? `"${key}$"` : `${key}$`;
-    return `${exclude ? "-" : ""}${tag.nsAbbr}:${body}`;
-  }
-  function formatTag(tag, mode, exclude = false) {
-    if (mode === "eh") return formatEhentaiTag(tag, exclude);
-    if (mode === "zh") return tag.zhPrimary;
-    return tag.pairedGender ? `${tag.ns}:${tag.en}` : tag.en;
-  }
-  var TOKEN_BOUNDARY = /[\s,，;；]/;
-  function getActiveToken(value, selectionStart, selectionEnd) {
-    const start = Math.max(0, Math.min(selectionStart, value.length));
-    const end = Math.max(0, Math.min(selectionEnd, value.length));
-    if (end > start) {
-      return { start, end, text: value.slice(start, end) };
-    }
-    let tokenStart = start;
-    while (tokenStart > 0 && !TOKEN_BOUNDARY.test(value[tokenStart - 1])) tokenStart--;
-    return { start: tokenStart, end: start, text: value.slice(tokenStart, start) };
-  }
-  function buildReplacement(value, token, replacement) {
-    let before = value.slice(0, token.start);
-    const after = value.slice(token.end);
-    if (before && !/\s$/.test(before)) before += " ";
-    const nextIsPunctuation = /^[,，;；、]/.test(after);
-    if (nextIsPunctuation) {
-      return { value: before + replacement + after, caret: before.length + replacement.length };
-    }
-    const afterTrimmed = after.replace(/^\s+/, "");
-    const result = `${before}${replacement} `;
-    return { value: result + afterTrimmed, caret: result.length };
-  }
-  function isDuplicateTag(value, formatted) {
-    const compact = value.replace(/\s+/g, " ").trim();
-    if (!compact) return false;
-    if (compact.includes(formatted)) return true;
-    if (formatted.startsWith("-")) {
-      return compact.split(" ").includes(formatted);
-    }
-    return false;
-  }
-  function modeDescription(mode) {
-    if (mode === "eh") return "E-Hentai 原生标签";
-    if (mode === "zh") return "中文规范名";
-    return "通用英文";
-  }
-
   // src/core/search.ts
   var CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
   function hasChinese(text) {
@@ -1120,6 +1071,212 @@
       return a.tag.en.localeCompare(b.tag.en);
     });
     return results.slice(0, Math.max(0, limit));
+  }
+
+  // src/core/candidates.ts
+  var pairIndexCache = /* @__PURE__ */ new WeakMap();
+  function getPairIndex(db) {
+    const cached = pairIndexCache.get(db);
+    if (cached) return cached;
+    const index = /* @__PURE__ */ new Map();
+    for (const tag of db.tags) {
+      if (!tag.pairedGender) continue;
+      let pair = index.get(tag.enLower);
+      if (!pair) {
+        pair = {};
+        index.set(tag.enLower, pair);
+      }
+      if (tag.ns === "female") pair.female = tag;
+      else if (tag.ns === "male") pair.male = tag;
+    }
+    pairIndexCache.set(db, index);
+    return index;
+  }
+  function locate(q, lower) {
+    if (!q) return null;
+    const index = lower.indexOf(q);
+    return index >= 0 ? { start: index, end: index + q.length } : null;
+  }
+  function makeCandidate(tag, variant, displayZh, displayEn, badgeLabel, badgeClass, score, query, preferred) {
+    const prefixZh = displayZh.length - tag.zh.length;
+    const prefixEn = displayEn.length - tag.en.length;
+    let matchedIn = preferred;
+    let range = null;
+    if (matchedIn === "zh") {
+      range = locate(query, tag.zhLower);
+      if (range) {
+        range = { start: range.start + prefixZh, end: range.end + prefixZh };
+      }
+    } else {
+      range = locate(query, tag.enLower);
+      if (range) {
+        range = { start: range.start + prefixEn, end: range.end + prefixEn };
+      }
+    }
+    if (!range) {
+      matchedIn = preferred === "zh" ? "en" : "zh";
+      if (matchedIn === "zh") {
+        range = locate(query, tag.zhLower);
+        if (range) {
+          range = { start: range.start + prefixZh, end: range.end + prefixZh };
+        }
+      } else {
+        range = locate(query, tag.enLower);
+        if (range) {
+          range = { start: range.start + prefixEn, end: range.end + prefixEn };
+        }
+      }
+    }
+    return {
+      tag,
+      variant,
+      displayZh,
+      displayEn,
+      badgeLabel,
+      badgeClass,
+      score,
+      matchedIn,
+      matchStart: range ? range.start : -1,
+      matchEnd: range ? range.end : -1
+    };
+  }
+  function fromResult(tag, result, query) {
+    return makeCandidate(
+      tag,
+      void 0,
+      tag.zh,
+      tag.en,
+      tag.nsZh,
+      tag.ns,
+      result.score,
+      query,
+      result.matchedIn
+    );
+  }
+  function buildCandidates(db, rawQuery, mode, limit = 30) {
+    const max2 = Math.max(0, limit);
+    if (max2 === 0) return [];
+    const query = normalizeText(rawQuery);
+    if (!query) return [];
+    if (mode !== "en") {
+      return searchTags(db, rawQuery, { limit: max2 }).map((result) => fromResult(result.tag, result, query));
+    }
+    const raw = searchTags(db, rawQuery, { limit: Math.max(90, max2 * 3) });
+    const pairIndex = getPairIndex(db);
+    const seenPairs = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const result of raw) {
+      if (out.length >= max2) break;
+      const tag = result.tag;
+      if (!tag.pairedGender) {
+        out.push(fromResult(tag, result, query));
+        continue;
+      }
+      const key = tag.enLower;
+      if (seenPairs.has(key)) continue;
+      seenPairs.add(key);
+      const pair = pairIndex.get(key);
+      const female = (pair == null ? void 0 : pair.female) ?? (tag.ns === "female" ? tag : void 0);
+      const male = (pair == null ? void 0 : pair.male) ?? (tag.ns === "male" ? tag : void 0);
+      const neutralTag = female ?? male ?? tag;
+      const groupSize = (female ? 1 : 0) + (male ? 1 : 0) + 1;
+      if (out.length + groupSize > max2) break;
+      out.push(
+        makeCandidate(
+          neutralTag,
+          "neutral",
+          neutralTag.zh,
+          neutralTag.en,
+          "通用",
+          "any",
+          result.score,
+          query,
+          result.matchedIn
+        )
+      );
+      if (female) {
+        out.push(
+          makeCandidate(
+            female,
+            "female",
+            `女性${female.zh}`,
+            `female:${female.en}`,
+            female.nsZh,
+            female.ns,
+            result.score,
+            query,
+            result.matchedIn
+          )
+        );
+      }
+      if (male) {
+        out.push(
+          makeCandidate(
+            male,
+            "male",
+            `男性${male.zh}`,
+            `male:${male.en}`,
+            male.nsZh,
+            male.ns,
+            result.score,
+            query,
+            result.matchedIn
+          )
+        );
+      }
+    }
+    return out;
+  }
+
+  // src/core/format.ts
+  function formatEhentaiTag(tag, exclude = false) {
+    const key = tag.en.toLowerCase();
+    const body = /\s/.test(key) ? `"${key}$"` : `${key}$`;
+    return `${exclude ? "-" : ""}${tag.nsAbbr}:${body}`;
+  }
+  function formatTag(tag, mode, exclude = false, variant) {
+    if (mode === "eh") return formatEhentaiTag(tag, exclude);
+    if (mode === "zh") return tag.zhPrimary;
+    if (variant === "neutral") return tag.en;
+    if (variant === "female" || variant === "male") return `${variant}:${tag.en}`;
+    return tag.pairedGender ? `${tag.ns}:${tag.en}` : tag.en;
+  }
+  var TOKEN_BOUNDARY = /[\s,，;；]/;
+  function getActiveToken(value, selectionStart, selectionEnd) {
+    const start = Math.max(0, Math.min(selectionStart, value.length));
+    const end = Math.max(0, Math.min(selectionEnd, value.length));
+    if (end > start) {
+      return { start, end, text: value.slice(start, end) };
+    }
+    let tokenStart = start;
+    while (tokenStart > 0 && !TOKEN_BOUNDARY.test(value[tokenStart - 1])) tokenStart--;
+    return { start: tokenStart, end: start, text: value.slice(tokenStart, start) };
+  }
+  function buildReplacement(value, token, replacement) {
+    let before = value.slice(0, token.start);
+    const after = value.slice(token.end);
+    if (before && !/\s$/.test(before)) before += " ";
+    const nextIsPunctuation = /^[,，;；、]/.test(after);
+    if (nextIsPunctuation) {
+      return { value: before + replacement + after, caret: before.length + replacement.length };
+    }
+    const afterTrimmed = after.replace(/^\s+/, "");
+    const result = `${before}${replacement} `;
+    return { value: result + afterTrimmed, caret: result.length };
+  }
+  function isDuplicateTag(value, formatted) {
+    const compact = value.replace(/\s+/g, " ").trim();
+    if (!compact) return false;
+    if (compact.includes(formatted)) return true;
+    if (formatted.startsWith("-")) {
+      return compact.split(" ").includes(formatted);
+    }
+    return false;
+  }
+  function modeDescription(mode) {
+    if (mode === "eh") return "E-Hentai 原生标签";
+    if (mode === "zh") return "中文规范名";
+    return "通用英文";
   }
 
   // src/core/upstream.ts
@@ -1262,6 +1419,7 @@
   --ns-g-bg: #f3e8ff; --ns-g-fg: #6b21a8;
   --ns-cos-bg: #fae8ff; --ns-cos-fg: #86198f;
   --ns-loc-bg: #e5e7eb; --ns-loc-fg: #374151;
+  --ns-any-bg: #e5e7eb; --ns-any-fg: #374151;
   all: initial;
   display: block;
   direction: ltr;
@@ -1296,6 +1454,7 @@
     --ns-g-bg: #3b1f52; --ns-g-fg: #e9d5ff;
     --ns-cos-bg: #4a1d49; --ns-cos-fg: #f5d0fe;
     --ns-loc-bg: #2d333b; --ns-loc-fg: #d1d5db;
+    --ns-any-bg: #2d333b; --ns-any-fg: #d1d5db;
   }
 }
 .mti-root *, .mti-root *::before, .mti-root *::after { box-sizing: border-box; }
@@ -1367,6 +1526,7 @@
 .mti-badge.mti-ns-group { background: var(--ns-g-bg); color: var(--ns-g-fg); }
 .mti-badge.mti-ns-cosplayer { background: var(--ns-cos-bg); color: var(--ns-cos-fg); }
 .mti-badge.mti-ns-location { background: var(--ns-loc-bg); color: var(--ns-loc-fg); }
+.mti-badge.mti-ns-any { background: var(--ns-any-bg); color: var(--ns-any-fg); }
 .mti-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .mti-zh, .mti-en { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mti-zh { font-size: 13.5px; font-weight: 600; color: var(--mti-text); }
@@ -1576,20 +1736,20 @@
         row.id = `mti-opt-${index}`;
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", index === this.activeIndex ? "true" : "false");
-        const badge = el(this.doc, "span", `mti-badge mti-ns-${result.tag.ns}`, result.tag.nsZh);
-        badge.title = `${result.tag.ns} / ${result.tag.nsZh}`;
+        const badge = el(this.doc, "span", `mti-badge mti-ns-${result.badgeClass}`, result.badgeLabel);
+        badge.title = result.variant ? result.badgeLabel : `${result.tag.ns} / ${result.badgeLabel}`;
         const main = el(this.doc, "span", "mti-main");
         const zh = el(this.doc, "span", "mti-zh");
         if (result.matchedIn === "zh") {
-          appendHighlighted(this.doc, zh, result.tag.zh, result.matchStart, result.matchEnd);
+          appendHighlighted(this.doc, zh, result.displayZh, result.matchStart, result.matchEnd);
         } else {
-          zh.textContent = result.tag.zh;
+          zh.textContent = result.displayZh;
         }
         const en = el(this.doc, "span", "mti-en");
         if (result.matchedIn === "en") {
-          appendHighlighted(this.doc, en, result.tag.en, result.matchStart, result.matchEnd);
+          appendHighlighted(this.doc, en, result.displayEn, result.matchStart, result.matchEnd);
         } else {
-          en.textContent = result.tag.en;
+          en.textContent = result.displayEn;
         }
         main.append(zh, en);
         row.append(badge, main);
@@ -1724,7 +1884,7 @@
         hidePanel();
         return;
       }
-      const found = searchTags(db, query, { limit: 30 });
+      const found = buildCandidates(db, query, formatMode, 30);
       if (!found.length) {
         hidePanel();
         return;
@@ -1746,7 +1906,7 @@
         hidePanel();
         return;
       }
-      const formatted = formatTag(chosen.tag, currentMode, currentMode === "eh" && exclude);
+      const formatted = formatTag(chosen.tag, currentMode, currentMode === "eh" && exclude, chosen.variant);
       if (currentMode === "eh" && isDuplicateTag(value, formatted)) {
         hidePanel();
         popover.showToast("这个标签已经在搜索框里了");

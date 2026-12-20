@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EMBEDDED_SNAPSHOT } from '../src/generated/snapshot';
 import { buildDatabase, loadSnapshot, normalizeText, splitZhAliases } from '../src/core/db';
+import { buildCandidates } from '../src/core/candidates';
 import { NAMESPACES } from '../src/core/upstream';
 import { searchTags } from '../src/core/search';
 import {
@@ -102,6 +103,105 @@ describe('tag search', () => {
     expect(find('male', 'glasses')?.pairedGender).toBe(true);
     expect(find('female', 'milf')?.pairedGender).toBe(false);
     expect(find('other', 'glasses')?.pairedGender).toBe(false);
+  });
+});
+
+describe('candidate expansion', () => {
+  const namespaces = [
+    { id: 'female', abbr: 'f', zh: '女性', weight: 9 },
+    { id: 'male', abbr: 'm', zh: '男性', weight: 8.5 },
+  ];
+  const db = buildDatabase({
+    namespaces,
+    tags: [
+      [0, 'big breasts', '巨乳'],
+      [1, 'big breasts', '巨乳'],
+      [0, 'milf', '熟女'],
+    ],
+  });
+
+  it('shows neutral, female and male rows for a twin in generic English mode', () => {
+    const rows = buildCandidates(db, '巨乳', 'en');
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.variant)).toEqual(['neutral', 'female', 'male']);
+    expect(rows.map((r) => r.displayZh)).toEqual(['巨乳', '女性巨乳', '男性巨乳']);
+    expect(rows.map((r) => r.displayEn)).toEqual(['big breasts', 'female:big breasts', 'male:big breasts']);
+    expect(rows.map((r) => r.badgeLabel)).toEqual(['通用', '女性', '男性']);
+    expect(rows.map((r) => r.badgeClass)).toEqual(['any', 'female', 'male']);
+    expect(rows.map((r) => r.matchedIn)).toEqual(['zh', 'zh', 'zh']);
+    expect(rows.map((r) => [r.matchStart, r.matchEnd])).toEqual([
+      [0, 2],
+      [2, 4],
+      [2, 4],
+    ]);
+
+    expect(formatTag(rows[0].tag, 'en', false, rows[0].variant)).toBe('big breasts');
+    expect(formatTag(rows[1].tag, 'en', false, rows[1].variant)).toBe('female:big breasts');
+    expect(formatTag(rows[2].tag, 'en', false, rows[2].variant)).toBe('male:big breasts');
+  });
+
+  it('shifts English match highlights past the gender prefix', () => {
+    const rows = buildCandidates(db, 'big bre', 'en');
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.matchedIn)).toEqual(['en', 'en', 'en']);
+    expect(rows.map((r) => [r.matchStart, r.matchEnd])).toEqual([
+      [0, 7],
+      [7, 14],
+      [5, 12],
+    ]);
+  });
+
+  it('keeps an unpaired tag as a single bare-English row', () => {
+    const rows = buildCandidates(db, '熟女', 'en');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].variant).toBeUndefined();
+    expect(rows[0].displayZh).toBe('熟女');
+    expect(rows[0].displayEn).toBe('milf');
+    expect(formatTag(rows[0].tag, 'en', false, rows[0].variant)).toBe('milf');
+  });
+
+  it('completes the triplet even when the query only hits one twin', () => {
+    const aliasDb = buildDatabase({
+      namespaces,
+      tags: [
+        [0, 'glasses', '眼镜；护目镜'],
+        [1, 'glasses', '眼镜'],
+      ],
+    });
+    const rows = buildCandidates(aliasDb, '护目镜', 'en');
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.variant)).toEqual(['neutral', 'female', 'male']);
+    expect(rows[1].displayZh).toContain('护目镜');
+    expect(rows[2].displayZh).toBe('男性眼镜');
+    expect(rows[1].matchStart).toBeGreaterThanOrEqual(2);
+    expect(rows[2].matchStart).toBe(-1);
+  });
+
+  it('never cuts a male/female triplet at the result limit', () => {
+    const many = buildDatabase({
+      namespaces,
+      tags: [
+        [0, 'tag a', '测试甲'],
+        [1, 'tag a', '测试甲'],
+        [0, 'tag b', '测试乙'],
+        [1, 'tag b', '测试乙'],
+      ],
+    });
+    const rows = buildCandidates(many, '测', 'en', 5);
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.variant)).toEqual(['neutral', 'female', 'male']);
+  });
+
+  it('keeps one row per tag in E-Hentai and Chinese modes', () => {
+    const eh = buildCandidates(db, '巨乳', 'eh');
+    expect(eh).toHaveLength(2);
+    expect(eh.map((r) => r.variant)).toEqual([undefined, undefined]);
+    expect(eh.map((r) => r.displayZh)).toEqual(['巨乳', '巨乳']);
+
+    const zh = buildCandidates(db, '巨乳', 'zh');
+    expect(zh).toHaveLength(2);
+    expect(zh.map((r) => r.variant)).toEqual([undefined, undefined]);
+    expect(zh.map((r) => formatTag(r.tag, 'zh', false, r.variant))).toEqual(['巨乳', '巨乳']);
   });
 });
 

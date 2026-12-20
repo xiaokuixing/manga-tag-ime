@@ -41,13 +41,23 @@
 
 | 站点 | 默认行为 | 示例（输入“巨乳”） |
 | --- | --- | --- |
-| E-Hentai / ExHentai | 原生精确标签 | `f:"big breasts$"` |
-| 常见中文关键词站（禁漫 / 18comic 类） | 中文规范名 | `巨乳` |
-| 其他站点 | 通用英文标签 | 普通标签 `big breasts`；同名男女版 `female:big breasts` / `male:big breasts` |
+| E-Hentai / ExHentai | 原生精确标签 | `f:"big breasts$"`（两行：女性 / 男性） |
+| 常见中文关键词站（禁漫 / 18comic / qy0.ru 类） | 中文规范名 | `巨乳` |
+| 其他站点 | 通用英文标签 | 普通标签 `big breasts`；同名男女版见下 |
 
-“同名男女版”指同一个英文标签同时存在 `male:` 和 `female:` 两条（例如 `male:big breasts` 与 `female:big breasts`）。通用英文模式下只有这类标签会自动带上 `male:` / `female:`；只有单版本的标签（如仅女性版的 `milf`）仍然只插入裸英文。选择栏的内容和外观不变，改动只发生在点选后写入搜索框的文本。
+**同名男女版（通用英文模式）**：同一个英文标签同时存在 `male:` 和 `female:` 两条时（例如 `male:big breasts` 与 `female:big breasts`），输入中文后候选栏会连续显示三条：
+
+| 候选标题 | 英文副标题 | 选中后插入 |
+| --- | --- | --- |
+| `巨乳` | `big breasts` | `big breasts` |
+| `女性巨乳` | `female:big breasts` | `female:big breasts` |
+| `男性巨乳` | `male:big breasts` | `male:big breasts` |
+
+默认高亮第一条（不带性别），`↓` 选女性版，`↓↓` 选男性版。只有单版本的标签（如仅女性版的 `milf`）仍然只有一行、插入裸英文。E-Hentai 原生模式和中文规范名模式不展开成三条。
 
 > `male:` / `female:` 是 E-Hentai 的命名空间写法，nhentai、hentaifox 等站未必解析这种前缀。若某站加上前缀后搜不到结果，可在 Tampermonkey 菜单里把该站切到“停用”或“中文规范名”。
+
+`qy0.ru` 及其他中文标签站默认按“中文规范名”处理；其他未收录的中文站可在 Tampermonkey 菜单里把当前域名切到“中文规范名”。
 
 ### 站点模式
 
@@ -78,10 +88,10 @@ Tampermonkey 脚本菜单里可对**当前域名**切换：
 Tampermonkey 只有在 `@version` 变大时才认为有新版本。发布新版的流程：
 
 ```bash
-npm version patch --no-git-tag-version   # 例如 0.1.0 -> 0.1.1，只改 package.json / lock
+npm version patch --no-git-tag-version   # 例如 0.1.1 -> 0.1.2，只改 package.json / lock
 npm run check                            # 类型检查、测试、重新构建 dist、产物冒烟
 git add -A
-git commit -m "release: v0.1.1"
+git commit -m "release: v0.1.2"
 git push
 ```
 
